@@ -1,0 +1,13 @@
+// Deploys the website (site/) to tinywhisper.mosi.sh as a static-assets-only Worker.
+// Run `wrangler deploy` from the repository root. The account comes from your wrangler login
+// or CLOUDFLARE_ACCOUNT_ID; forks need their own name and route.
+{
+  "name": "tinywhisper-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site"
+  },
+  "routes": [
+    { "pattern": "tinywhisper.mosi.sh", "custom_domain": true }
+  ]
+}

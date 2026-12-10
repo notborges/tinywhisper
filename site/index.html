@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinywhisper, open source dictation for Mac</title>
+<meta name="description" content="Tinywhisper is a free, open source dictation app for Apple Silicon Macs. Hold fn, talk and let go, and the text is pasted where your cursor is. Speech is transcribed on the Mac by fstt.">
+<meta name="theme-color" content="#0A0A0B">
+<link rel="canonical" href="https://tinywhisper.mosi.sh/">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta property="og:title" content="Tinywhisper">
+<meta property="og:description" content="Free, open source dictation for Apple Silicon Macs, transcribed on the Mac.">
+<meta property="og:url" content="https://tinywhisper.mosi.sh/">
+<meta property="og:image" content="https://tinywhisper.mosi.sh/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="lockup">
+    <a class="brand" href="./"><img src="assets/icon-64.png" width="24" height="24" alt="">Tinywhisper</a>
+    <a class="maker" href="https://mosi.sh" aria-label="by mosi" aria-describedby="mosi-tip">by <svg class="mosi" viewBox="0 -723 1780 731" aria-hidden="true"><g transform="scale(1,-1)"><path d="M0 0L124 0L124 520L0 520Z" fill-rule="evenodd" /><path d="M62 0L62 198L114 198L115 314L116 362L119 397L123 426L128 449L134 469L142 485L151 498L162 507L176 514L195 519L240 520L286 519L304 514L318 507L329 498L338 485L346 469L352 449L357 426L361 397L364 362L365 314L366 198L366 0L242 0L242 198L242 278L241 311L240 335L238 355L236 371L233 385L229 396L225 405L219 411L213 416L204 419L183 420L162 419L153 416L147 411L141 405L137 396L133 385L130 371L128 355L126 335L125 311L124 278L124 198L124 0Z" fill-rule="evenodd" /><path d="M304 0L304 198L356 198L357 314L358 362L361 397L365 426L370 449L376 469L384 485L393 498L404 507L418 514L437 519L482 520L528 519L546 514L560 507L571 498L580 485L588 469L594 449L599 426L603 397L606 362L607 314L608 198L608 0L484 0L484 198L484 278L483 311L482 335L480 355L478 371L475 385L471 396L467 405L461 411L455 416L446 419L425 420L404 419L395 416L389 411L383 405L379 396L375 385L372 371L370 355L368 335L367 311L366 278L366 198L366 0Z" fill-rule="evenodd" /><path d="M1170 260L1169 344L1167 378L1164 404L1160 425L1154 443L1146 459L1138 473L1127 485L1115 495L1102 503L1086 511L1068 517L1046 521L1020 524L986 526L902 527L818 526L784 524L758 521L736 517L718 511L702 503L689 495L677 485L666 473L658 459L650 443L644 425L640 404L637 378L635 344L634 260L635 176L637 142L640 116L644 95L650 77L658 61L666 47L677 35L689 25L702 17L718 9L736 3L758 -1L784 -4L818 -6L902 -7L986 -6L1020 -4L1046 -1L1068 3L1086 9L1102 17L1115 25L1127 35L1138 47L1146 61L1154 77L1160 95L1164 116L1167 142L1169 176L1170 260ZM1046 260L1046 208L1045 186L1043 170L1040 157L1037 145L1033 136L1029 127L1023 120L1017 113L1009 108L1001 103L991 99L980 97L966 95L947 93L902 93L857 93L838 95L824 97L813 99L803 103L795 108L787 113L781 120L775 127L771 136L767 145L764 157L761 170L759 186L758 208L758 260L758 312L759 334L761 350L764 363L767 375L771 384L775 393L781 400L787 407L795 412L803 417L813 421L824 423L838 425L857 427L902 427L947 427L966 425L980 423L991 421L1001 417L1009 412L1017 407L1023 400L1029 393L1033 384L1037 375L1040 363L1043 350L1045 334L1046 312L1046 260Z" fill-rule="evenodd" /><path d="M1511 518L1491 519L1466 520L1395 520L1341 520L1316 519L1296 517L1280 515L1266 513L1254 510L1244 506L1234 502L1226 497L1218 491L1212 484L1206 477L1202 469L1198 460L1195 449L1192 436L1191 420L1190 397L1190 333L1191 310L1192 294L1195 281L1198 270L1202 261L1207 253L1212 245L1219 239L1226 233L1234 228L1244 224L1255 220L1267 217L1281 214L1297 213L1316 211L1342 210L1404 210L1429 210L1440 210L1447 209L1454 209L1460 208L1465 207L1469 206L1473 204L1477 203L1480 201L1482 199L1485 197L1487 195L1489 192L1491 189L1492 186L1493 182L1493 177L1494 170L1494 155L1494 140L1493 133L1493 128L1492 124L1491 121L1489 118L1487 115L1485 113L1482 111L1480 109L1477 107L1473 106L1469 104L1465 103L1460 102L1454 101L1447 101L1440 100L1429 100L1404 100L1297 100L1297 2L1317 1L1342 0L1413 0L1467 0L1492 1L1512 3L1528 5L1542 7L1554 10L1564 14L1574 18L1582 23L1590 29L1596 36L1602 43L1606 51L1610 60L1613 71L1616 84L1617 100L1618 123L1618 187L1617 210L1616 226L1613 239L1610 250L1606 259L1601 267L1596 275L1589 281L1582 287L1574 292L1564 296L1553 300L1541 303L1527 306L1511 307L1492 309L1466 310L1404 310L1379 310L1368 310L1361 311L1354 311L1348 312L1343 313L1339 314L1335 316L1331 317L1328 319L1326 321L1323 323L1321 325L1319 328L1317 331L1316 334L1315 338L1315 343L1314 350L1314 365L1314 380L1315 387L1315 392L1316 396L1317 399L1319 402L1321 405L1323 407L1326 409L1328 411L1331 413L1335 414L1339 416L1343 417L1348 418L1354 419L1361 419L1368 420L1379 420L1404 420L1511 420Z" fill-rule="evenodd" /><path d="M1648 0L1772 0L1772 520L1648 520Z" fill-rule="evenodd" /><path class="dot" d="M1779 653L1779 681L1778 692L1776 700L1772 707L1768 712L1763 716L1757 719L1749 721L1737 722L1710 723L1683 722L1671 721L1663 719L1657 716L1652 712L1648 707L1644 700L1642 692L1641 681L1641 653L1641 626L1642 615L1644 607L1648 600L1652 595L1657 591L1663 588L1671 586L1683 584L1710 584L1737 584L1749 586L1757 588L1763 591L1768 595L1772 600L1776 607L1778 615L1779 626L1779 653Z" /></g></svg><span class="tip" role="tooltip" id="mosi-tip"><b>mosi</b><span>Ordinary software, made interesting, by Pedro Borges</span></span></a>
+  </div>
+  <nav><a href="#build">Build</a><a href="https://github.com/notborges/tinywhisper">GitHub</a></nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>Open source dictation for Mac.</h1>
+    <div class="intro-side">
+      <p>Hold fn, talk, and let go. The text is pasted where your cursor is. Speech is transcribed on your Mac by <a href="https://github.com/notborges/fstt">fstt</a>, on the CPU, and nothing is sent anywhere. Tinywhisper is free, MIT licensed and runs on Apple Silicon.</p>
+      <div class="actions">
+        <a class="button" href="#build">How to build it</a>
+        <a href="https://github.com/notborges/tinywhisper">Source on GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <img class="shot" src="assets/home.webp" width="1880" height="1280" alt="Tinywhisper's main window: Hold fn to talk, with dictation stats and recent dictations">
+
+  <section id="features">
+    <h2>Features</h2>
+    <div class="body">
+      <dl class="features">
+        <div><dt>Hold to talk</dt><dd>Hold fn to record and let go to paste. Tap fn to record hands-free and tap again to stop. Esc cancels. Both keys can be changed.</dd></div>
+        <div><dt>Live text</dt><dd>The recorder opens from the notch and shows the text as you talk. It can sit at the bottom of the screen instead, shrink to a meter or stay hidden.</dd></div>
+        <div><dt>Modes</dt><dd>A mode sets the model, the language, clean or verbatim text, and whether S1-mini rewrites the result. Give a mode some apps and it switches on in them.</dd></div>
+        <div><dt>Vocabulary</dt><dd>Names and terms for the model to spell right, and replacements that run on every transcript.</dd></div>
+        <div><dt>History</dt><dd>Transcripts are saved and searchable. Audio is saved too if you turn it on, for as many days as you set.</dd></div>
+        <div><dt>Files</dt><dd>Audio and video files of any length, with the text showing as it goes.</dd></div>
+      </dl>
+    </div>
+    <div class="shots">
+      <img src="assets/history.webp" width="1880" height="1280" alt="History" loading="lazy">
+      <img src="assets/modes.webp" width="1880" height="1280" alt="Modes" loading="lazy">
+      <img src="assets/settings.webp" width="1880" height="1280" alt="Settings" loading="lazy">
+    </div>
+  </section>
+
+  <section id="models">
+    <h2>Models</h2>
+    <div class="body">
+      <table class="models">
+        <thead><tr><th>Model</th><th>Languages</th><th>Size</th><th>10 s of audio</th></tr></thead>
+        <tbody>
+          <tr><th>Cohere Transcribe 2 Nano</th><td>14</td><td>444 MB</td><td>36 ms</td></tr>
+          <tr><th>Parakeet TDT 0.6B v3</th><td>25, detected</td><td>648 MB</td><td>39 ms</td></tr>
+          <tr><th>Parakeet TDT 110M</th><td>English</td><td>118 MB</td><td>14 ms</td></tr>
+          <tr><th>S1-mini by Superwhisper</th><td>English</td><td>602 MB</td><td>27–52 ms</td></tr>
+        </tbody>
+      </table>
+      <p>Times are on an M4 Pro with 8 threads. M1 to M3 chips run the same models without SME2 and take longer. S1-mini doesn't transcribe: it rewrites a transcript with punctuation, capitals and numbers and drops filler words. Cohere and S1-mini are installed by default; the Parakeet models are optional.</p>
+      <p><b>Cohere Transcribe:</b> English, Portuguese, Spanish, French, German, Italian, Dutch, Polish, Greek, Arabic, Japanese, Korean, Chinese and Vietnamese. You pick the language, or let it detect one, and choose clean or verbatim text.</p>
+      <p><b>Parakeet v3:</b> Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian, detected on its own.</p>
+    </div>
+  </section>
+
+  <section id="numbers">
+    <h2>Memory and speed</h2>
+    <div class="body">
+      <h3>Idle</h3>
+      <table>
+        <thead><tr><th></th><th>Memory</th><th>CPU per minute</th><th>Processes</th></tr></thead>
+        <tbody>
+          <tr class="us"><th>Tinywhisper <span>0.1.0</span></th><td>11 MB</td><td>0 s</td><td>1</td></tr>
+          <tr><th>Superwhisper <span>3.1.0</span></th><td>157 MB</td><td>1.12 s</td><td>1</td></tr>
+          <tr><th>Wispr Flow <span>1.6.1102</span></th><td>601 MB</td><td>3.54 s</td><td>13</td></tr>
+        </tbody>
+      </table>
+      <h3>In use, with Cohere Transcribe 2 Nano</h3>
+      <table class="pairs">
+        <tbody>
+          <tr><th>Memory while dictating</th><td>about 55 MB</td></tr>
+          <tr><th>CPU time for a 16 s dictation</th><td>3.6 s, or 2.2 s without live text</td></tr>
+          <tr><th>Letting go after a pause</th><td>pasted at once</td></tr>
+          <tr><th>Letting go mid-sentence</th><td>about 65 ms to paste, 140 ms when rewriting</td></tr>
+          <tr><th>Main window open</th><td>25 MB</td></tr>
+        </tbody>
+      </table>
+      <p>Measured on 10 December 2026 on a MacBook Pro with an M4 Pro and macOS 26.7, using Cohere Transcribe. Memory is the physical footprint from <code>footprint</code>, summed over all of an app's processes. CPU time is from <code>ps</code>. The idle numbers are taken after 30 s to settle, over 60 s.</p>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <div class="body">
+      <p>Speech recognition is <a href="https://github.com/notborges/fstt">fstt</a>, a speech-to-text engine for Apple Silicon written in C. It runs int8 models on the CPU: on the SME2 matrix units on M4 and later, and with NEON on M1 to M3. There is no GPU or Neural Engine warm-up. Models are read in place from disk, so a 444 MB model loads in milliseconds and doesn't count as app memory.</p>
+      <p>While you talk, the audio goes into an fstt stream. At each pause, the text so far is transcribed and, if the mode asks for it, rewritten. If you let go after a pause, that text is pasted right away. Otherwise the recording is transcribed once more, with the text from the pause as a draft, so it takes about as long as the times above.</p>
+      <img class="recorder" src="assets/recorder.webp" width="788" height="250" alt="The recorder at the notch with the live text" loading="lazy">
+    </div>
+  </section>
+
+  <section id="build">
+    <h2>Build it</h2>
+    <div class="body">
+      <p>You need an Apple Silicon Mac with macOS 26 or later and the Xcode command line tools.</p>
+<pre><code>git clone https://github.com/notborges/tinywhisper.git
+cd tinywhisper
+make models
+make install</code></pre>
+      <p><code>make models</code> downloads fstt, Cohere Transcribe and S1-mini, about 3 GB. <code>make install</code> builds Tinywhisper.app and copies it to /Applications. On first launch it asks for the microphone and for Accessibility, which it needs to notice the key and to paste.</p>
+      <p>To add the Parakeet models:</p>
+<pre><code>make models MODELS="cohere-nano parakeet-v3 parakeet-110m s1-mini"</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Tinywhisper is a <a href="https://mosi.sh">mosi</a> app, made by <a href="https://pborges.dev">Pedro Borges</a>. MIT licensed.</p>
+  <nav><a href="https://github.com/notborges/tinywhisper">GitHub</a><a href="https://github.com/notborges/fstt">fstt</a><a href="mailto:hello@pborges.dev">hello@pborges.dev</a></nav>
+</footer>
+
+</body>
+</html>
