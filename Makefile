@@ -6,6 +6,7 @@
 #   make icon      redraw Resources/AppIcon.icns from Tools/appicon.swift
 #   make models    download and convert Cohere Transcribe 2 Nano and S1-mini into the app's Models folder
 #                  (MODELS="cohere-nano parakeet-v3 parakeet-110m s1-mini" for others)
+#                  The Models page can also download and delete models.
 APP      := build/Tinywhisper.app
 FSTT     := https://github.com/notborges/fstt.git
 FSTT_REV := 7dc3ea0cbb6b73a8dd7eb857e668bc405967ede2a6db5d90771f4445a423ec3c
@@ -18,11 +19,13 @@ SIGN     ?= $(or $(shell security find-identity -v -p codesigning 2>/dev/null | 
 .PHONY: app run install models icon fstt clean
 app: fstt
 	swift build -c release --product tinywhisper
+	$(MAKE) -C fstt build/fstt-convert
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp .build/release/tinywhisper $(APP)/Contents/MacOS/
+	cp .build/release/tinywhisper fstt/build/fstt-convert $(APP)/Contents/MacOS/
 	cp Resources/Info.plist $(APP)/Contents/
 	cp Resources/AppIcon.icns $(APP)/Contents/Resources/
+	codesign --force --sign "$(SIGN)" $(APP)/Contents/MacOS/fstt-convert
 	codesign --force --sign "$(SIGN)" $(APP)
 
 run: app

@@ -6,13 +6,15 @@ struct ModesView: View {
 
     var body: some View {
         PageView(title: "Modes", subtitle: "Tie a mode to apps and it switches by itself.") {
+            let modes = store.config.modes
             Grid(horizontalSpacing: Space.x4, verticalSpacing: Space.x4) {
-                ForEach(pairs, id: \.first) { pair in
+                ForEach(0..<(modes.count / 2 + 1), id: \.self) { row in
                     GridRow {
-                        ForEach(pair, id: \.self) { id in
-                            if let mode = store.config.modes.first(where: { $0.id == id }) {
+                        ForEach((row * 2)..<min(row * 2 + 2, modes.count + 1), id: \.self) { i in
+                            if i < modes.count {
+                                let mode = modes[i]
                                 ModeCard(mode: mode, active: mode.id == store.config.activeMode) { editing = mode.id }
-                                    .transition(.opacity)
+                                    .id(mode.id).transition(.opacity)
                             } else {
                                 NewTile(action: add)
                             }
@@ -33,14 +35,6 @@ struct ModesView: View {
     }
 
     private struct Edit: Identifiable { let id: UUID }
-
-    /// The cards two to a row, the new-mode tile last. The tile is the nil-like zero UUID.
-    private var pairs: [[UUID]] {
-        let ids = store.config.modes.map(\.id) + [Self.newTile]
-        return stride(from: 0, to: ids.count, by: 2).map { Array(ids[$0..<min($0 + 2, ids.count)]) }
-    }
-
-    private static let newTile = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
     private func add() {
         var mode = store.config.mode
@@ -83,6 +77,7 @@ private struct ModeCard: View {
     let active: Bool
     let open: () -> Void
     @EnvironmentObject var store: Store
+    @Environment(Installer.self) private var installer
     @State private var hover = false
 
     private var model: ModelFile? { ModelFile(rawValue: mode.model) }
@@ -106,7 +101,7 @@ private struct ModeCard: View {
                 }
                 Flow(spacing: 6) {
                     Tag(text: model?.short ?? "No model", symbol: "waveform",
-                        tint: model?.installed == true ? Palette.ink2 : Palette.attention)
+                        tint: installer.installed(model) ? Palette.ink2 : Palette.attention)
                     if model?.hasOptions == true {
                         Tag(text: ModelFile.languages.first { $0.code == mode.language }?.name ?? mode.language, symbol: "globe")
                         Tag(text: mode.verbatim ? "Verbatim" : "Clean", symbol: "text.alignleft")
@@ -147,6 +142,7 @@ private struct ModeEditor: View {
     @Binding var mode: Mode
     let done: () -> Void
     @EnvironmentObject var store: Store
+    @Environment(Installer.self) private var installer
 
     private var model: ModelFile? { ModelFile(rawValue: mode.model) }
 
@@ -165,7 +161,7 @@ private struct ModeEditor: View {
                     Panel(title: "Speech") {
                         Row(icon: "waveform", title: "Model", detail: model?.summary) {
                             Select(selection: $mode.model, options: ModelFile.allCases.filter(\.isSpeech).map {
-                                ($0.rawValue, $0.installed ? $0.short : "\($0.short) (not installed)")
+                                ($0.rawValue, installer.installed($0) ? $0.short : "\($0.short) (not installed)")
                             })
                         }
                         if model?.hasOptions == true {
@@ -181,11 +177,11 @@ private struct ModeEditor: View {
                             Switch(isOn: $mode.liveText)
                         }
                     }
-                    Panel(title: "Rewrite", footer: ModelFile.cleanup.installed ? nil : "Install S1-mini in Models to rewrite.") {
+                    Panel(title: "Rewrite", footer: installer.installed(.cleanup) ? nil : "Install S1-mini in Models to rewrite.") {
                         Row(icon: "sparkles", title: "Rewrite with S1-mini",
                             detail: "Punctuation, capitals, numbers and fillers. Best in English.") {
                             Switch(isOn: $mode.cleanup)
-                                .disabled(!ModelFile.cleanup.installed && !mode.cleanup)
+                                .disabled(!installer.installed(.cleanup) && !mode.cleanup)
                         }
                         if mode.cleanup {
                             Row(icon: "theatermasks.fill", title: "Tone") {
@@ -200,7 +196,7 @@ private struct ModeEditor: View {
                         ForEach(mode.apps, id: \.self) { id in
                             HStack(spacing: Space.x3) {
                                 if let icon = appIcon(id) { Image(nsImage: icon).resizable().frame(width: 22, height: 22) }
-                                Text(appName(id)).font(Typo.bodyStrong)
+                                Text(AppDetails.lookup(id).name).font(Typo.bodyStrong)
                                 Spacer()
                                 IconButton(symbol: "minus", help: "Remove") {
                                     withMotion(Motion.smooth) { mode.apps.removeAll { $0 == id } }
@@ -233,11 +229,6 @@ private struct ModeEditor: View {
         .background(Palette.surface)
     }
 
-    private func appName(_ id: String) -> String {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
-        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-    }
-
     /// An app belongs to one mode at a time, so adding it here takes it from any other.
     private func addApp() {
         let panel = NSOpenPanel()
@@ -246,10 +237,13 @@ private struct ModeEditor: View {
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
         let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }.filter { !mode.apps.contains($0) }
-        mode.apps += ids
-        for i in store.config.modes.indices where store.config.modes[i].id != mode.id {
-            store.config.modes[i].apps.removeAll { ids.contains($0) }
+        guard !ids.isEmpty else { return }
+        var modes = store.config.modes
+        for i in modes.indices {
+            if modes[i].id == mode.id { modes[i].apps += ids }
+            else { modes[i].apps.removeAll { ids.contains($0) } }
         }
+        store.config.modes = modes
     }
 
     private func delete() {

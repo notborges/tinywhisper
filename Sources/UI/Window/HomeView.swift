@@ -3,12 +3,15 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var state: WindowState
-    @State private var entries: [Entry] = []
+    @Environment(WindowState.self) private var state
+    @State private var page = History.Page()
+    @State private var loaded: Int?
+    private var revision: Int? { state.page == .home ? state.historyRevision : nil }
     @EnvironmentObject var permissions: Permissions
+    @Environment(Installer.self) private var installer
 
     private var model: ModelFile? { ModelFile(rawValue: store.config.mode.model) }
-    private var ready: Bool { !permissions.missing && (model?.installed ?? false) }
+    private var ready: Bool { !permissions.missing && installer.installed(model) }
 
     var body: some View {
         ScrollView {
@@ -18,7 +21,7 @@ struct HomeView: View {
                         .transition(.opacity)
                 }
                 hero
-                if !ready {
+                if !ready, installer.scanned || permissions.missing {
                     setup.transition(.opacity)
                 }
                 stats
@@ -30,17 +33,14 @@ struct HomeView: View {
             .animation(Motion.pick(Motion.smooth), value: ready)
         }
         .scrollIndicators(.never)
-        .onAppear { refresh(animated: false) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: History.changed)) { _ in refresh() }
-    }
-
-    /// Loads the history; a change while the page is open animates, so a new dictation rolls the numbers.
-    private func refresh(animated: Bool = true) {
-        permissions.refresh()
-        History.load { loaded in
-            guard loaded != entries else { return }
-            if animated { withMotion(Motion.smooth) { entries = loaded } } else { entries = loaded }
+        .task(id: revision) {
+            guard let revision, revision != loaded else { return }
+            if loaded == nil, let preview = try? await History.shared.preview(size: 4),
+               !Task.isCancelled, self.revision == revision { page = preview }
+            guard let result = try? await History.shared.page(size: 4),
+                  !Task.isCancelled, self.revision == revision else { return }
+            if loaded == nil { page = result } else { withMotion(Motion.smooth) { page = result } }
+            loaded = revision
         }
     }
 
@@ -84,7 +84,7 @@ struct HomeView: View {
                  detail: "So it can notice the key and type for you. Turn Tinywhisper on in the list that opens.") {
                 permissions.allowAccessibility()
             }
-            Step(n: 3, done: model?.installed ?? false, title: "Install a speech model",
+            Step(n: 3, done: installer.installed(model), title: "Install a speech model",
                  detail: "\(model?.title ?? "A model") for the \(store.config.mode.name) mode.", button: "Open Models") {
                 state.page = .models
             }
@@ -93,12 +93,11 @@ struct HomeView: View {
     }
 
     private var stats: some View {
-        let entries = entries.filter { $0.file == nil }
-        let words = entries.reduce(0) { $0 + $1.words }
-        let minutes = entries.reduce(0) { $0 + $1.seconds } / 60
+        let words = page.totals.dictated
+        let minutes = page.totals.seconds / 60
         let wpm = minutes > 0 ? Double(words) / minutes : 0
         let saved = max(0, Double(words) / 40 - minutes)
-        let apps = Set(entries.compactMap(\.app)).count
+        let apps = page.totals.apps
         return HStack(alignment: .top, spacing: Space.x4) {
             Stat(value: wpm, label: "words a minute") { $0 > 0 ? "\(Int($0))" : "–" }
             Stat(value: Double(words), label: "words dictated")
@@ -115,15 +114,15 @@ struct HomeView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Recent").headline(20).foregroundStyle(Palette.ink)
                 Spacer()
-                if !entries.isEmpty {
+                if !page.items.isEmpty {
                     LinkButton(title: "All dictations") { withAnimation(.easeOut(duration: 0.12)) { state.page = .history } }
                 }
             }
-            if entries.isEmpty {
+            if page.items.isEmpty {
                 EmptyState(symbol: "waveform", text: "What you dictate shows up here.")
             } else {
                 VStack(spacing: Space.x3) {
-                    ForEach(entries.prefix(4)) { EntryCard(entry: $0).transition(.opacity) }
+                    ForEach(page.items) { EntryCard(entry: $0).transition(.opacity) }
                 }
             }
         }
@@ -168,14 +167,13 @@ private struct Step: View {
 
 /// A dictation on Home: the text large, as it was written, with where and when below. Clicking copies it.
 struct EntryCard: View {
-    let entry: Entry
-    @EnvironmentObject var toaster: Toaster
+    let entry: History.Item
+    @Environment(Toaster.self) private var toaster
     @State private var hover = false
 
     var body: some View {
         Button {
-            Paster.copy(entry.text)
-            toaster.show("Copied")
+            Task { await toaster.copy(entry) }
         } label: {
             card
         }

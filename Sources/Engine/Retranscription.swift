@@ -25,7 +25,7 @@ enum Retranscription {
             }
             e.text = Replacements.apply(config.replacements, to: result.text)
             e.mode = mode.name
-            History.update(e) { saved in
+            History.shared.update(e) { saved in
                 done(saved ? result.failure : "The entry was deleted, so the new text was not saved.")
             }
         }

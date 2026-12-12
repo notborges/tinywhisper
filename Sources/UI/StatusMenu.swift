@@ -83,7 +83,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// The microphone in use, with the kind of device as its icon, and the choices in a submenu.
     private func microphoneItem(_ config: Config) -> NSMenuItem {
         let devices = InputDevice.all()
-        let current = InputDevice.resolve(config.microphone)
+        let current = InputDevice.resolve(config.microphone, among: devices)
         let item = NSMenuItem(title: current?.name ?? "No Microphone", action: nil, keyEquivalent: "")
         item.image = Self.symbol(current?.symbol ?? "mic.slash")
         let menu = NSMenu()

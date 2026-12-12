@@ -8,14 +8,18 @@ final class TranscriptView: NSView {
     private let lines = 3
     private let fade = CAGradientLayer()
 
-    var text = "" {
-        didSet {
-            let shown = tail(text)
+    private var measured: (width: CGFloat, height: CGFloat)?
+    var text: String {
+        get { label.stringValue }
+        set {
+            let shown = tail(newValue)
             guard shown != label.stringValue else { return }
+            let fresh = label.stringValue.isEmpty
+            measured = nil
             let before = label.frame.height
             label.stringValue = shown
             placeLabel()
-            scroll(by: label.frame.height - before, fresh: oldValue.isEmpty)
+            scroll(by: label.frame.height - before, fresh: fresh)
         }
     }
 
@@ -82,20 +86,23 @@ final class TranscriptView: NSView {
         }
     }
 
-    private var limit: CGFloat {
+    private lazy var limit: CGFloat = {
         let font = label.font ?? .systemFont(ofSize: 14.5)
         return ceil(NSLayoutManager().defaultLineHeight(for: font)) * CGFloat(lines)
-    }
+    }()
 
     private func textHeight(width: CGFloat) -> CGFloat {
-        ceil(label.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10_000)).height)
+        if let measured, measured.width == width { return measured.height }
+        let height = ceil(label.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10_000)).height)
+        measured = (width, height)
+        return height
     }
 
     /// The end of the text, cut at a word. Far more than fits, so the cut never shows.
     private func tail(_ s: String) -> String {
         let limit = 1200
-        guard s.count > limit else { return s }
         let cut = s.suffix(limit)
+        guard cut.startIndex != s.startIndex else { return s }
         let start = cut.firstIndex(of: " ").map { cut.index(after: $0) } ?? cut.startIndex
         return String(cut[start...])
     }

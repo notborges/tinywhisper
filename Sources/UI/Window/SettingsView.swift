@@ -3,7 +3,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
-    @State private var login = SMAppService.mainApp.status == .enabled
+    @Environment(WindowState.self) private var state
+    @State private var devices: [InputDevice] = []
+    @State private var login = false
     @EnvironmentObject var permissions: Permissions
 
     private var threadsNote: String {
@@ -41,7 +43,6 @@ struct SettingsView: View {
             }
             Panel(title: "Microphone", footer: "Automatic uses the system’s input, but the Mac’s own microphone in place of Bluetooth headphones. Their microphone would switch them to call quality while you talk.") {
                 Row(icon: "mic", title: "Record from") {
-                    let devices = InputDevice.all()
                     Select(selection: $store.config.microphone,
                            options: [(nil, "Automatic")] + devices.map { (Optional($0.uid), $0.name) },
                            symbol: { uid in uid.flatMap { u in devices.first { $0.uid == u }?.symbol } ?? "wand.and.sparkles" })
@@ -70,14 +71,14 @@ struct SettingsView: View {
                            options: [(0, "Automatic")] + [1, 2, 4, 6, 8].map { ($0, "\($0)") })
                 }
                 Row(icon: "power", title: "Open at login") {
-                    Switch(isOn: $login)
-                        .onChange(of: login) { _, on in
-                            do {
-                                if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                            } catch {
-                                login = SMAppService.mainApp.status == .enabled
-                            }
+                    Switch(isOn: Binding(get: { login }, set: { on in
+                        do {
+                            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                            login = on
+                        } catch {
+                            login = SMAppService.mainApp.status == .enabled
                         }
+                    }))
                 }
                 Row(icon: "mic", title: "Microphone", detail: "To hear you. Audio never leaves this Mac.") {
                     Permission(ok: permissions.microphone == .authorized, allow: permissions.allowMicrophone)
@@ -87,8 +88,11 @@ struct SettingsView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            permissions.refresh()
+        .task(id: state.page == .settings ? state.activation : nil) {
+            guard state.page == .settings else { return }
+            login = SMAppService.mainApp.status == .enabled
+            let inputs = await Task.detached(priority: .userInitiated) { InputDevice.all() }.value
+            if !Task.isCancelled, devices != inputs { devices = inputs }
         }
     }
 
@@ -181,7 +185,7 @@ struct ShortcutField: View {
     @Binding var shortcut: Shortcut?
     @State private var recording = false
     @State private var monitor: Any?
-    @EnvironmentObject private var window: WindowState
+    @Environment(WindowState.self) private var window
 
     var body: some View {
         Button {

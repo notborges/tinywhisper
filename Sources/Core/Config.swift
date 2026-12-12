@@ -6,6 +6,9 @@ enum Paths {
     static let models = support.appendingPathComponent("Models", isDirectory: true)
     static let history = support.appendingPathComponent("History", isDirectory: true)
     static let config = support.appendingPathComponent("config.json")
+    /// Original weights while a model is downloaded and converted.
+    static let downloads = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("io.github.notborges.tinywhisper/Downloads", isDirectory: true)
 }
 
 struct Mode: Codable, Identifiable, Hashable {
@@ -184,6 +187,7 @@ final class Store: ObservableObject {
     }
     private(set) var loadError: String?
     private var pending: DispatchWorkItem?
+    private let writes = DispatchQueue(label: "tinywhisper.config", qos: .utility)
 
     init() {
         guard FileManager.default.fileExists(atPath: Paths.config.path) else {
@@ -203,7 +207,12 @@ final class Store: ObservableObject {
 
     private func scheduleSave() {
         pending?.cancel()
-        let item = DispatchWorkItem { [weak self] in self?.save() }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let snapshot = config
+            writes.async { Self.write(snapshot) }
+            pending = nil
+        }
         pending = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: item)
     }
@@ -211,6 +220,11 @@ final class Store: ObservableObject {
     func save() {
         pending?.cancel()
         pending = nil
+        let snapshot = config
+        writes.sync { Self.write(snapshot) }
+    }
+
+    private static func write(_ config: Config) {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? enc.encode(config) else { return }

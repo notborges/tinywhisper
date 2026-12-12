@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.$config.map(\.trigger).removeDuplicates().sink { [weak self] in self?.hotkeys.trigger = $0 }.store(in: &watchers)
         store.$config.map(\.toggle).removeDuplicates().sink { [weak self] in self?.registerToggle($0) }.store(in: &watchers)
         store.$config.map { [$0.historyDays, $0.keepAudio ? 1 : 0] }.removeDuplicates()
-            .sink { History.setRetention(days: $0[0], keepAudio: $0[1] == 1) }.store(in: &watchers)
+            .sink { History.shared.setRetention(days: $0[0], keepAudio: $0[1] == 1) }.store(in: &watchers)
         startHotkeys()
 
         let c = store.config
@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ note: Notification) {
         store.save()
-        History.flush()
+        History.shared.closeWindow()
+        History.shared.flush()
     }
 }

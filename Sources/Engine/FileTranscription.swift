@@ -8,9 +8,9 @@ import Fstt
 final class FileTranscription: ObservableObject, @unchecked Sendable {
     enum Phase: Equatable {
         case idle
-        case running(file: String, done: Double, total: Double, text: String)
+        case running(file: String, done: Double, total: Double, pieces: [String])
         /// `note` says why the text was not rewritten, when rewriting failed.
-        case finished(file: String, seconds: Double, text: String, note: String?)
+        case finished(file: String, seconds: Double, text: String, words: Int, note: String?)
         case failed(String)
     }
 
@@ -32,7 +32,9 @@ final class FileTranscription: ObservableObject, @unchecked Sendable {
     func reset() { if !running { phase = .idle } }
 
     func dismissNote() {
-        if case let .finished(file, seconds, text, _) = phase { phase = .finished(file: file, seconds: seconds, text: text, note: nil) }
+        if case let .finished(file, seconds, text, words, _) = phase {
+            phase = .finished(file: file, seconds: seconds, text: text, words: words, note: nil)
+        }
     }
 
     func start(_ url: URL, mode: Mode, config: Config) {
@@ -42,7 +44,7 @@ final class FileTranscription: ObservableObject, @unchecked Sendable {
             return
         }
         let file = url.lastPathComponent
-        phase = .running(file: file, done: 0, total: 0, text: "")
+        phase = .running(file: file, done: 0, total: 0, pieces: [])
         stopped.set(false)
         Task { @MainActor in
             do {
@@ -51,7 +53,7 @@ final class FileTranscription: ObservableObject, @unchecked Sendable {
                     phase = .idle
                     return
                 }
-                phase = .running(file: file, done: 0, total: reader.duration, text: "")
+                phase = .running(file: file, done: 0, total: reader.duration, pieces: [])
                 queue.async { self.run(reader, file: file, model: model, mode: mode, config: config) }
             } catch {
                 phase = .failed(error.localizedDescription)
@@ -62,52 +64,65 @@ final class FileTranscription: ObservableObject, @unchecked Sendable {
     private func run(_ reader: AudioReader, file: String, model: ModelFile, mode: Mode, config: Config) {
         let total = reader.duration
         let language = mode.language == "auto" ? nil : mode.language
-        var raw = "", text = "", note: String?, done = 0.0
+        var originals: [String] = [], pieces: [String] = [], note: String?, done = 0.0
         do {
             let stt = try Fstt(modelPath: model.url.path, threads: config.threads(for: total))
             try stt.setVocabulary(config.vocabulary)
             var pending: [Float] = []
+            pending.reserveCapacity(Int(Self.piece * AudioReader.rate) + 4096)
             func transcribe(_ count: Int) throws {
                 if stopped.get() { throw CancellationError() }
-                let samples = Array(pending.prefix(count))
-                pending.removeFirst(count)
-                let t = try stt.transcribe(samples, language: language, clean: !mode.verbatim)
-                raw = Self.join(raw, t)
-                let rewrite = engine.queue.sync {
-                    defer { engine.releaseLater() }
-                    return engine.rewrite(t, mode: mode, threads: config.cleanupThreads)
+                let t: String
+                if count == pending.count {
+                    t = try stt.transcribe(pending, language: language, clean: !mode.verbatim)
+                    pending.removeAll(keepingCapacity: true)
+                } else {
+                    t = try stt.transcribe(Array(pending.prefix(count)), language: language, clean: !mode.verbatim)
+                    pending.removeFirst(count)
                 }
-                note = note ?? rewrite.failure
-                text = Self.join(text, rewrite.text)
+                if stopped.get() { throw CancellationError() }
+                if !t.isEmpty {
+                    var output = t
+                    if mode.cleanup {
+                        originals.append(t)
+                        let rewrite = engine.queue.sync {
+                            defer { engine.releaseLater() }
+                            return engine.rewrite(t, mode: mode, threads: config.cleanupThreads)
+                        }
+                        note = note ?? rewrite.failure
+                        output = rewrite.text
+                    }
+                    if !output.isEmpty { pieces.append(output) }
+                }
                 done += Double(count) / AudioReader.rate
-                publish(.running(file: file, done: total > 0 ? min(done, total) : done, total: total, text: text))
+                publish(.running(file: file, done: total > 0 ? min(done, total) : done, total: total, pieces: pieces))
             }
-            while let samples = try reader.next() {
-                if stopped.get() {
-                    reader.cancel()
-                    throw CancellationError()
-                }
-                pending += samples
+            while try reader.appendNext(to: &pending) {
+                if stopped.get() { throw CancellationError() }
                 while Double(pending.count) >= Self.piece * AudioReader.rate { try transcribe(Self.cut(pending)) }
             }
             if !pending.isEmpty { try transcribe(pending.count) }
         } catch is CancellationError {
+            reader.cancel()
             publish(.idle)
             return
         } catch {
             publish(.failed(error.localizedDescription))
             return
         }
+        let text = pieces.joined(separator: " ")
+        let raw = mode.cleanup ? originals.joined(separator: " ") : text
         let result = Replacements.apply(config.replacements, to: text), seconds = done
+        let words = result.wordCount
         DispatchQueue.main.async {
             guard !self.stopped.get() else {
                 self.phase = .idle
                 return
             }
             let date = Date()
-            History.add(Entry(id: History.newID(date), date: date, text: result, raw: raw, mode: mode.name, app: nil,
-                              appName: nil, file: file, seconds: seconds), samples: nil)
-            self.phase = .finished(file: file, seconds: seconds, text: result, note: note)
+            History.shared.add(Entry(id: History.newID(date), date: date, text: result, raw: raw, mode: mode.name, app: nil,
+                              appName: nil, file: file, seconds: seconds), audio: nil)
+            self.phase = .finished(file: file, seconds: seconds, text: result, words: words, note: note)
         }
     }
 
@@ -137,9 +152,6 @@ final class FileTranscription: ObservableObject, @unchecked Sendable {
         return best
     }
 
-    private static func join(_ a: String, _ b: String) -> String {
-        a.isEmpty ? b : b.isEmpty ? a : a + " " + b
-    }
 }
 
 /// A Bool shared between threads.

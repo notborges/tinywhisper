@@ -9,7 +9,10 @@ enum ModelFile: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var url: URL { Paths.models.appendingPathComponent(rawValue) }
-    var installed: Bool { FileManager.default.fileExists(atPath: url.path) }
+    var installed: Bool {
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && !directory.boolValue
+    }
     var isSpeech: Bool { self != .cleanup }
 
     var title: String {

@@ -71,10 +71,13 @@ use one thread per performance core, up to eight.
 - **Modes.** Each mode picks a model, a language, clean or verbatim text, live text, and optional rewriting with
   S1-mini. A mode can be tied to apps, so Mail and a code editor can behave differently.
 - **Vocabulary.** Names and terms the model should prefer, and replacements applied to every transcript.
-- **History.** Every transcript, searchable, with its audio if kept, for as long as chosen.
+- **History.** Browse 20 transcripts at a time or search across every page. Home shows the latest four entries.
+  Opening the window after an upgrade or clearing the cache rebuilds counts in the background. The cache stores
+  entry IDs, dates, word counts, durations and app identifiers. Text and audio stay in the original history folders.
 - **Files.** Audio and video files of any length transcribe 30 s at a time, with the text showing as it goes.
 - **Models.** Cohere Transcribe 2 Nano (14 languages), Parakeet TDT 0.6B v3 (25 European
-  languages) and Parakeet TDT 110M (English).
+  languages), Parakeet TDT 110M (English) and S1-mini. The Models page downloads a pinned revision from Hugging Face,
+  verifies each file and converts the model on your Mac. You can delete a downloaded model or unlink a file you added.
 
 <p align="center">
   <img src="docs/history.png" width="32%" alt="History">
@@ -89,16 +92,23 @@ Requires an Apple Silicon Mac with macOS 26 or later and the Xcode command line 
 ```sh
 git clone https://github.com/notborges/tinywhisper.git
 cd tinywhisper
-make models     # fetches fstt, then Cohere Transcribe 2 Nano and S1-mini, about 3 GB of downloads
-make install    # builds build/Tinywhisper.app and copies it to /Applications
+make install    # fetches fstt, builds build/Tinywhisper.app and copies it to /Applications
 ```
 
-`make models MODELS="cohere-nano parakeet-v3 parakeet-110m s1-mini"` adds the Parakeet models. Models live in
+Download models from the Models page. Tinywhisper stores them in
 `~/Library/Application Support/Tinywhisper/Models`.
+
+You can also run `make models` for Cohere Transcribe 2 Nano and S1-mini or choose the models explicitly with
+`make models MODELS="cohere-nano parakeet-v3 parakeet-110m s1-mini"`.
 
 On first launch Tinywhisper asks for the microphone and for Accessibility, which it needs to notice the dictation key
 and to paste. Builds are signed with the first Apple Development identity in the keychain, so permissions survive
 rebuilds; without one the build is signed ad hoc and macOS asks again after each rebuild.
+
+## Tests
+
+With Xcode selected, run `swift test -c release`. The tests use temporary history and model folders and
+generated audio. They need no microphone access or model downloads.
 
 ## Use
 
@@ -121,8 +131,10 @@ Sources/
   Audio/      microphone capture, level spectrum, file decoding, WAV files, sounds
   Engine/     model handles, dictation, file transcription, retranscription, replacements
   Input/      global keys, shortcuts, pasting
-  History/    saved transcripts
+  History/    saved transcripts, pagination, search and cached counts
+  Install/    model downloads, verification, conversion and deletion
   UI/         menu bar, floating recorder, and the main window with its design system
+Tests/        audio, history and model file tests
 fstt/         the engine, checked out by make at the commit pinned in the Makefile
 ```
 
@@ -131,4 +143,5 @@ only while open.
 
 ## License
 
-MIT. The models have their own licenses: Cohere Transcribe is Apache-2.0, NVIDIA's Parakeet models are CC-BY-4.0.
+MIT. The models have their own licenses: Cohere Transcribe is Apache-2.0, NVIDIA's Parakeet models are CC-BY-4.0,
+and S1-mini is Apache-2.0 with an attribution term.

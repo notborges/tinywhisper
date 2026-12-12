@@ -2,17 +2,10 @@ import SwiftUI
 
 struct VocabularyView: View {
     @EnvironmentObject var store: Store
-    @State private var word = ""
-    @State private var replacement = ""
-    @FocusState private var focus: Field?
-
-    private enum Field { case word, replacement }
-
-    private var canAdd: Bool { !word.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         PageView(title: "Vocabulary", subtitle: "Names and terms to spell your way, and words to swap.") {
-            input
+            VocabularyInput()
             VStack(alignment: .leading, spacing: Space.x3) {
                 Eyebrow(text: "Words").padding(.leading, Space.x1)
                 Group {
@@ -37,19 +30,38 @@ struct VocabularyView: View {
                 if store.config.replacements.isEmpty {
                     Text("Type a word, then a replacement, to always write it differently.")
                         .font(Typo.body).foregroundStyle(Palette.ink2).padding(Space.x4)
-                }
-                ForEach(store.config.replacements) { r in
-                    ReplacementRow(rule: r) {
-                        withMotion(Motion.smooth) { store.config.replacements.removeAll { $0.id == r.id } }
+                } else {
+                    let rules = store.config.replacements
+                    LazyVStack(spacing: 0) {
+                        ForEach(rules) { r in
+                            ReplacementRow(rule: r) {
+                                withMotion(Motion.smooth) { store.config.replacements.removeAll { $0.id == r.id } }
+                            }
+                            .overlay(alignment: .bottom) {
+                                if r.id != rules.last?.id {
+                                    Rectangle().fill(Palette.hairline).frame(height: 1).padding(.horizontal, Space.x5)
+                                }
+                            }
+                        }
                     }
-                    .transition(.opacity)
                 }
             }
         }
     }
+}
 
-    /// One bar for both: a word alone adds it to the vocabulary; with a replacement it adds a rule.
-    private var input: some View {
+/// Editing a draft shouldn't invalidate the entire vocabulary and replacement list.
+private struct VocabularyInput: View {
+    @EnvironmentObject var store: Store
+    @State private var word = ""
+    @State private var replacement = ""
+    @FocusState private var focus: Field?
+
+    private enum Field { case word, replacement }
+
+    private var canAdd: Bool { !word.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
         Well(focused: focus != nil, radius: Radius.lg) {
             HStack(spacing: Space.x3) {
                 Image(systemName: "plus").font(.system(size: 13, weight: .semibold))

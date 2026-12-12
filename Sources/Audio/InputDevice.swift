@@ -34,8 +34,7 @@ struct InputDevice: Hashable {
     /// The device to record from: the picked one while it is connected, else the system's input, except that a
     /// Bluetooth headset gives way to the Mac's own microphone. Opening a headset's microphone switches it to its call
     /// profile, where everything it plays drops to mono call quality and the voice arrives narrow and compressed.
-    static func resolve(_ uid: String?) -> InputDevice? {
-        let all = all()
+    static func resolve(_ uid: String?, among all: [InputDevice] = InputDevice.all()) -> InputDevice? {
         if let uid, let picked = all.first(where: { $0.uid == uid }) { return picked }
         let system = uint32(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice)
         let current = all.first { $0.id == system }

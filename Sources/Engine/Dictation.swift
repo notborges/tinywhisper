@@ -87,7 +87,7 @@ final class Dictation {
         recorder.show(style: config.recorder, position: config.recorderPosition, live: s.live, handsFree: handsFree)
         mic.start(device: config.microphone, onSamples: { [weak self, weak s] samples, frames in
             s?.append(samples, voiced: frames.contains(where: Spectrum.voiced))
-            guard !frames.isEmpty else { return }
+            guard config.recorder != .hidden, !frames.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, state == .recording, session === s else { return }
                 recorder.setLevels(frames)
@@ -148,9 +148,10 @@ final class Dictation {
                 s.stt?.threads = s.threads
                 try stream.feed(s.take().samples)
                 let text = try paused ? stream.transcribe() : stream.preview()
+                let changed = s.preview != text
                 s.preview = text
                 s.nextPreview = CACurrentMediaTime() + max(0.5, 6 * (CACurrentMediaTime() - now))
-                if s.live { DispatchQueue.main.async { [weak self] in if self?.session === s { self?.recorder.setText(text) } } }
+                if s.live, changed { DispatchQueue.main.async { [weak self] in if self?.session === s { self?.recorder.setText(text) } } }
             } else if !s.hasSpeech, s.pendingSeconds >= 10 {
                 let (samples, speech) = s.take()
                 try stream.feed(samples)
@@ -160,7 +161,7 @@ final class Dictation {
             s.failure = error.localizedDescription
             return
         }
-        if paused, s.mode.cleanup, let text = s.preview, s.rewritten?.raw != text {
+        if paused, !s.isClosed, s.mode.cleanup, let text = s.preview, s.rewritten?.raw != text {
             s.rewritten = (text, engine.rewrite(text, mode: s.mode, threads: Self.aheadThreads(s)))
         }
     }
@@ -214,6 +215,7 @@ final class Dictation {
                     failure = error.localizedDescription
                 }
             }
+            result.text = Replacements.apply(s.config.replacements, to: result.text)
             s.stream = nil
             s.stt = nil
             engine.releaseLater()
@@ -234,7 +236,7 @@ final class Dictation {
             onError(failure)
             return
         }
-        let text = Replacements.apply(s.config.replacements, to: result.text)
+        let text = result.text
         if !text.isEmpty {
             let config = store.config
             if config.paste && Hotkeys.trusted && NSWorkspace.shared.frontmostApplication?.processIdentifier == target {
@@ -242,8 +244,8 @@ final class Dictation {
             } else {
                 Paster.copy(text)
             }
-            History.add(Entry(id: History.newID(s.started), date: s.started, text: text, raw: raw, mode: s.mode.name,
-                              app: s.app?.bundleIdentifier, appName: s.app?.localizedName, seconds: s.seconds), samples: s.audio)
+            History.shared.add(Entry(id: History.newID(s.started), date: s.started, text: text, raw: raw, mode: s.mode.name,
+                              app: s.app?.bundleIdentifier, appName: s.app?.localizedName, seconds: s.seconds), audio: s.audio)
         }
         if let warning = result.failure {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onError(warning) }
@@ -275,17 +277,14 @@ private final class Session {
     private var count = 0
     private var lastSpeech = 0
     private var closed = false
-    private var kept: [Float]?
+    private var kept: WAV.Recording?
 
     init(mode: Mode, app: NSRunningApplication?, config: Config, handsFree: Bool) {
         self.mode = mode
         self.app = app
         self.config = config
         self.handsFree = handsFree
-        if config.keepAudio {
-            kept = []
-            kept?.reserveCapacity(16000 * 30)
-        }
+        if config.keepAudio { kept = WAV.Recording() }
     }
 
     var vocabulary: [String] { config.vocabulary }
@@ -301,13 +300,13 @@ private final class Session {
     var silence: Double { lock.withLock { Double(count - lastSpeech) / 16000 } }
     var isClosed: Bool { lock.withLock { closed } }
     /// The whole recording, when audio is kept.
-    var audio: [Float]? { lock.withLock { kept } }
+    var audio: WAV.Recording? { lock.withLock { kept } }
 
-    func append(_ samples: [Float], voiced: Bool) {
+    func append(_ samples: UnsafeBufferPointer<Float>, voiced: Bool) {
         lock.withLock {
             guard !closed else { return }
-            pending += samples
-            kept? += samples
+            pending.append(contentsOf: samples)
+            kept?.append(samples)
             count += samples.count
             if voiced {
                 pendingSpeech = true

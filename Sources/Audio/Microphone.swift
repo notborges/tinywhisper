@@ -21,8 +21,8 @@ final class Microphone {
 
     /// Calls onSamples on the audio thread with each converted block and the `Spectrum` frames it completed, and
     /// onFailure on the main thread when the microphone cannot start. When the device goes away while recording, as
-    /// when headphones disconnect, capture moves to the automatic choice.
-    func start(device: String?, onSamples: @escaping ([Float], [[Float]]) -> Void, onFailure: @escaping (Error) -> Void) {
+    /// when headphones disconnect, capture moves to the automatic choice. Samples are borrowed until onSamples returns.
+    func start(device: String?, onSamples: @escaping (UnsafeBufferPointer<Float>, [[Float]]) -> Void, onFailure: @escaping (Error) -> Void) {
         queue.async {
             self.device = device
             self.begin(onSamples, onFailure)
@@ -33,7 +33,7 @@ final class Microphone {
         queue.async { self.end() }
     }
 
-    private func begin(_ onSamples: @escaping ([Float], [[Float]]) -> Void, _ onFailure: @escaping (Error) -> Void) {
+    private func begin(_ onSamples: @escaping (UnsafeBufferPointer<Float>, [[Float]]) -> Void, _ onFailure: @escaping (Error) -> Void) {
         do {
             try run(onSamples)
         } catch {
@@ -60,7 +60,7 @@ final class Microphone {
         watcher = nil
     }
 
-    private func run(_ onSamples: @escaping ([Float], [[Float]]) -> Void) throws {
+    private func run(_ onSamples: @escaping (UnsafeBufferPointer<Float>, [[Float]]) -> Void) throws {
         guard let input = InputDevice.resolve(device) else { throw EngineError.failed("No microphone is available.") }
         var format = AudioStreamBasicDescription(mSampleRate: 16000, mFormatID: kAudioFormatLinearPCM,
                                                  mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
@@ -72,7 +72,7 @@ final class Microphone {
             let count = Int(buffer.pointee.mAudioDataByteSize) / MemoryLayout<Float>.size
             if count > 0 {
                 let p = buffer.pointee.mAudioData.assumingMemoryBound(to: Float.self)
-                let samples = Array(UnsafeBufferPointer(start: p, count: count))
+                let samples = UnsafeBufferPointer(start: p, count: count)
                 onSamples(samples, spectrum.add(samples))
             }
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)

@@ -11,5 +11,6 @@ let package = Package(
             dependencies: [.product(name: "Fstt", package: "fstt"), .product(name: "CFstt", package: "fstt")],
             path: "Sources"
         ),
+        .testTarget(name: "TinywhisperTests", dependencies: ["tinywhisper"], path: "Tests"),
     ]
 )

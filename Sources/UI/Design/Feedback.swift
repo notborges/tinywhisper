@@ -126,14 +126,14 @@ struct Stat: View {
 }
 
 /// A short confirmation that rises from the bottom of the window and leaves by itself.
-final class Toaster: ObservableObject {
+@Observable final class Toaster {
     struct Toast: Equatable {
         let id = UUID()
         let symbol: String
         let text: String
     }
 
-    @Published private(set) var current: Toast?
+    private(set) var current: Toast?
 
     func show(_ text: String, symbol: String = "checkmark") {
         let toast = Toast(symbol: symbol, text: text)
@@ -177,5 +177,21 @@ struct Notice: View {
         .padding(Space.x4)
         .background(Palette.attention.opacity(0.07), in: .rounded(Radius.lg))
         .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).strokeBorder(Palette.attention.opacity(0.4)))
+    }
+}
+
+/// Progress as a thin line that fills from the left.
+struct ProgressLine: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { g in
+            Capsule().fill(Palette.hairline)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Palette.ink).frame(width: max(4, g.size.width * min(max(value, 0), 1)))
+                }
+        }
+        .frame(height: 4)
+        .animation(Motion.smooth, value: value)
     }
 }

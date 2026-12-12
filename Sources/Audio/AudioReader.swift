@@ -28,22 +28,39 @@ final class AudioReader: @unchecked Sendable {
             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
             AVLinearPCMIsBigEndianKey: false,
         ])
+        output.alwaysCopiesSampleData = false
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? unreadable }
         return AudioReader(duration: duration.seconds.isFinite ? duration.seconds : 0, reader: reader, output: output)
     }
 
-    /// The next samples, or nil at the end of the file.
-    func next() throws -> [Float]? {
+    /// Append directly from the asset reader's buffer. Some decoders supply discontiguous data.
+    func appendNext(to samples: inout [Float]) throws -> Bool {
         guard let buffer = output.copyNextSampleBuffer() else {
             if reader.status == .failed { throw reader.error ?? EngineError.failed("The file could not be read.") }
-            return nil
+            return false
         }
-        guard let block = CMSampleBufferGetDataBuffer(buffer) else { return [] }
+        guard let block = CMSampleBufferGetDataBuffer(buffer) else { return true }
         let length = CMBlockBufferGetDataLength(block)
-        var out = [Float](repeating: 0, count: length / MemoryLayout<Float>.size)
-        out.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
-        return out
+        guard length > 0 else { return true }
+        let invalid = EngineError.failed("The audio buffer could not be read.")
+        guard length.isMultiple(of: MemoryLayout<Float>.size) else { throw invalid }
+        var pointer: UnsafeMutablePointer<Int8>?
+        var contiguous = 0
+        if CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &contiguous,
+                                       totalLengthOut: nil, dataPointerOut: &pointer) == noErr,
+           let pointer, contiguous == length, Int(bitPattern: pointer).isMultiple(of: MemoryLayout<Float>.alignment) {
+            let bytes = UnsafeRawBufferPointer(start: pointer, count: length)
+            withExtendedLifetime(block) { samples.append(contentsOf: bytes.bindMemory(to: Float.self)) }
+        } else {
+            let offset = samples.count
+            samples.append(contentsOf: repeatElement(0, count: length / MemoryLayout<Float>.size))
+            let status = samples.withUnsafeMutableBufferPointer {
+                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress! + offset)
+            }
+            guard status == noErr else { throw invalid }
+        }
+        return true
     }
 
     func cancel() { reader.cancelReading() }

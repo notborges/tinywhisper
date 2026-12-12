@@ -30,10 +30,12 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
-final class WindowState: ObservableObject {
-    @Published var page = Page.home
-    @Published var notice: String?
-    @Published var dictation = Dictation.State.idle
+@Observable final class WindowState {
+    var page = Page.home
+    var notice: String?
+    var dictation = Dictation.State.idle
+    var historyRevision = 0
+    var activation = 0
     let toaster = Toaster()
 }
 
@@ -42,23 +44,24 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private let store: Store
     private let engine: Engine
     private let state = WindowState()
-    private let files: FileTranscription
-    private let permissions = Permissions()
+    private lazy var files = FileTranscription(engine: engine)
+    private lazy var installer = MainActor.assumeIsolated { Installer(engine: engine) }
+    private lazy var permissions = Permissions()
     private var window: NSWindow?
 
     init(store: Store, engine: Engine) {
         self.store = store
         self.engine = engine
-        files = FileTranscription(engine: engine)
     }
 
     func show(_ page: Page, notice: String? = nil, activate: Bool = true) {
         state.page = page
         state.notice = notice
         if window == nil {
-            let inject: (AnyView) -> AnyView = { [store, state, files, permissions, engine] view in
-                AnyView(view.environmentObject(store).environmentObject(state).environmentObject(state.toaster)
-                    .environmentObject(files).environmentObject(permissions).environment(\.engine, engine).tint(Palette.ink))
+            let inject: (AnyView) -> AnyView = { [store, state, files, installer, permissions, engine] view in
+                AnyView(view.environmentObject(store).environment(state).environment(state.toaster)
+                    .environmentObject(files).environment(installer).environmentObject(permissions)
+                    .environment(\.engine, engine).tint(Palette.ink))
             }
             let root = inject(AnyView(RootView(inject: inject)))
             let host = NSHostingController(rootView: root)
@@ -78,6 +81,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.setFrameAutosaveName("main")
             window = w
         }
+        MainActor.assumeIsolated { installer.refreshFiles() }
         permissions.watch()
         if activate {
             NSApp.activate()
@@ -103,6 +107,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         permissions.stopWatching()
+        AppDetails.clear()
+        History.shared.closeWindow()
         window?.contentViewController = nil
         window = nil
     }
@@ -124,8 +130,8 @@ extension EnvironmentValues {
 /// others, as one SwiftUI tree of every page would. Closing the window releases them.
 struct RootView: View {
     let inject: (AnyView) -> AnyView
-    @EnvironmentObject var state: WindowState
-    @EnvironmentObject var toaster: Toaster
+    @Environment(WindowState.self) private var state
+    @Environment(Toaster.self) private var toaster
     @State private var visited: Set<Page> = []
 
     var body: some View {
@@ -151,6 +157,9 @@ struct RootView: View {
                 if let toast = toaster.current { ToastView(toast: toast).padding(.bottom, Space.x6) }
             }
             .padding([.top, .trailing, .bottom], 10)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: History.changed)) { _ in
+            state.historyRevision += 1
         }
         .background(Palette.canvas)
         .ignoresSafeArea()
@@ -191,7 +200,7 @@ private struct PageHost: NSViewRepresentable {
 }
 
 private struct Sidebar: View {
-    @EnvironmentObject var state: WindowState
+    @Environment(WindowState.self) private var state
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -310,12 +319,13 @@ private struct NavItem: View {
 /// and while setup is unfinished it leads to the steps on Home.
 private struct Status: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var state: WindowState
+    @Environment(WindowState.self) private var state
     @EnvironmentObject var permissions: Permissions
+    @Environment(Installer.self) private var installer
     @State private var hover = false
 
     private var ready: Bool {
-        !permissions.missing && (ModelFile(rawValue: store.config.mode.model)?.installed ?? false)
+        !permissions.missing && installer.installed(ModelFile(rawValue: store.config.mode.model))
     }
 
     var body: some View {
@@ -347,7 +357,10 @@ private struct Status: View {
         .hovering($hover)
         .help(ready ? "" : "Finish setup")
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            permissions.refresh()
+            state.activation += 1
+            History.shared.checkForExternalChanges()
+            permissions.watch()
+            installer.refreshFiles()
         }
     }
 

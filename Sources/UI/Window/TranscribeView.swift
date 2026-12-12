@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 struct TranscribeView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var files: FileTranscription
-    @EnvironmentObject var toaster: Toaster
+    @Environment(Toaster.self) private var toaster
     @State private var modeID: UUID?
 
     private var mode: Mode {
@@ -27,11 +27,11 @@ struct TranscribeView: View {
                         }
                     }
                 }
-            case let .running(file, done, total, text):
-                Progress(file: file, done: done, total: total, text: text) { files.cancel() }
-            case let .finished(file, seconds, text, note):
+            case let .running(file, done, total, pieces):
+                Progress(file: file, done: done, total: total, pieces: pieces) { files.cancel() }
+            case let .finished(file, seconds, text, words, note):
                 if let note { Notice(text: note) { files.dismissNote() } }
-                Result(file: file, seconds: seconds, text: text) { files.reset() }
+                Result(file: file, seconds: seconds, text: text, words: words) { files.reset() }
             }
         }
         .animation(Motion.pick(Motion.smooth), value: phaseKey)
@@ -100,7 +100,7 @@ private struct Progress: View {
     let file: String
     let done: Double
     let total: Double
-    let text: String
+    let pieces: [String]
     let cancel: () -> Void
 
     var body: some View {
@@ -124,17 +124,23 @@ private struct Progress: View {
             .frame(height: 6)
             ScrollViewReader { scroll in
                 ScrollView {
-                    Text(text.isEmpty ? "Listening to the first part…" : text)
-                        .font(Typo.reading).foregroundStyle(text.isEmpty ? Palette.ink3 : Palette.ink)
-                        .lineSpacing(4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id("end")
+                    LazyVStack(alignment: .leading, spacing: Space.x2) {
+                        if pieces.isEmpty {
+                            Text("Listening to the first part…").foregroundStyle(Palette.ink3)
+                        }
+                        ForEach(pieces.indices, id: \.self) { i in
+                            Text(pieces[i]).foregroundStyle(Palette.ink)
+                        }
+                        Color.clear.frame(height: 1).id("end")
+                    }
+                    .font(Typo.reading)
+                    .lineSpacing(4)
                 }
                 .frame(height: 260)
                 .scrollIndicators(.never)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12)],
                                      startPoint: .top, endPoint: .bottom))
-                .onChange(of: text) { withAnimation(Motion.smooth) { scroll.scrollTo("end", anchor: .bottom) } }
+                .onChange(of: pieces.count) { withAnimation(Motion.smooth) { scroll.scrollTo("end", anchor: .bottom) } }
             }
         }
         .card(padding: Space.x6)
@@ -147,10 +153,9 @@ private struct Result: View {
     let file: String
     let seconds: Double
     let text: String
+    let words: Int
     let again: () -> Void
-    @EnvironmentObject var toaster: Toaster
-
-    private var words: Int { text.split(whereSeparator: { $0.isWhitespace }).count }
+    @Environment(Toaster.self) private var toaster
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.x5) {
@@ -188,11 +193,15 @@ private struct Result: View {
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = (file as NSString).deletingPathExtension + ".txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            toaster.show("Saved")
-        } catch {
-            toaster.show("Couldn’t save", symbol: "exclamationmark.triangle")
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) { [text] in
+                    try text.write(to: url, atomically: true, encoding: .utf8)
+                }.value
+                toaster.show("Saved")
+            } catch {
+                toaster.show("Couldn’t save", symbol: "exclamationmark.triangle")
+            }
         }
     }
 }

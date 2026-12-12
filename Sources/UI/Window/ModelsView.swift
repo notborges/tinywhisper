@@ -3,12 +3,12 @@ import UniformTypeIdentifiers
 
 struct ModelsView: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var toaster: Toaster
+    @Environment(Toaster.self) private var toaster
+    @Environment(Installer.self) private var installer
     @Environment(\.engine) var engine
-    @State private var tick = 0
 
     var body: some View {
-        PageView(title: "Models", subtitle: "Model weights load from disk as needed.") {
+        PageView(title: "Models", subtitle: "Downloaded from Hugging Face and converted on this Mac. Weights load from disk as needed.") {
             Panel(title: "Speech") {
                 ForEach(ModelFile.allCases.filter(\.isSpeech)) { m in
                     ModelRow(model: m, users: users(m))
@@ -17,40 +17,24 @@ struct ModelsView: View {
             Panel(title: "Rewriting") {
                 ModelRow(model: .cleanup, users: users(.cleanup))
             }
-            install
+            files
         }
-        .id(tick)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tick += 1 }
     }
 
     private func users(_ m: ModelFile) -> [String] {
         store.config.modes.filter { m == .cleanup ? $0.cleanup : $0.model == m.rawValue }.map(\.name)
     }
 
-    private var install: some View {
-        VStack(alignment: .leading, spacing: Space.x4) {
-            VStack(alignment: .leading, spacing: Space.x1) {
-                Text("Install models").headline(20).foregroundStyle(Palette.ink)
-                Text("Downloads the original weights and converts them, about 3 GB for Cohere and S1-mini.")
+    private var files: some View {
+        HStack(spacing: Space.x4) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Have a .fstt file already?").font(Typo.bodyStrong).foregroundStyle(Palette.ink)
+                Text("Converted with fstt, for example with make models in the Tinywhisper folder.")
                     .font(Typo.callout).foregroundStyle(Palette.ink2)
             }
-            HStack(spacing: Space.x2) {
-                Text("$").font(Typo.code).foregroundStyle(Palette.ink3)
-                Text("make models").font(Typo.code).foregroundStyle(Palette.ink).textSelection(.enabled)
-                Text("in the Tinywhisper folder").font(Typo.callout).foregroundStyle(Palette.ink2)
-                Spacer()
-                IconButton(symbol: "doc.on.doc", help: "Copy", size: 26) {
-                    Paster.copy("make models")
-                    toaster.show("Copied")
-                }
-            }
-            .padding(.leading, Space.x4).padding(.trailing, 5)
-            .frame(height: 38)
-            .background(Palette.sunken, in: Capsule())
-            HStack(spacing: Space.x2) {
-                Button("Add a .fstt file…", action: addFile).button(.secondary)
-                Button("Show folder") { NSWorkspace.shared.open(Paths.models) }.button(.quiet)
-            }
+            Spacer()
+            Button("Add a file…", action: addFile).button(.secondary, small: true)
+            Button("Show folder") { NSWorkspace.shared.open(Paths.models) }.button(.quiet, small: true)
         }
         .card(padding: Space.x5)
     }
@@ -71,17 +55,17 @@ struct ModelsView: View {
             }
             if url.resolvingSymlinksInPath() == m.url.resolvingSymlinksInPath() { continue }
             let staged = Paths.models.appendingPathComponent(".\(name).new")
-            try? FileManager.default.removeItem(at: staged)
+            try? Installer.removeFile(at: staged)
             guard (try? FileManager.default.createSymbolicLink(at: staged, withDestinationURL: url)) != nil,
                   rename(staged.path, m.url.path) == 0
             else {
-                try? FileManager.default.removeItem(at: staged)
+                try? Installer.removeFile(at: staged)
                 failed.append(name)
                 continue
             }
         }
         engine?.reload()
-        tick += 1
+        installer.refreshFiles()
         if !failed.isEmpty {
             toaster.show("Couldn’t add \(failed.joined(separator: ", "))", symbol: "exclamationmark.triangle")
         }
@@ -91,11 +75,19 @@ struct ModelsView: View {
 private struct ModelRow: View {
     let model: ModelFile
     let users: [String]
+    @Environment(Installer.self) private var installer
+    @Environment(Toaster.self) private var toaster
+    @State private var hover = false
+    @State private var confirming = false
+
+    private var phase: Installer.Phase? { installer.phase(model) }
+    private var linked: Bool { installer.files[model]?.linked == true }
+    private var installed: Bool { installer.installed(model) }
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.x4) {
             Image(systemName: model.symbol)
-                .font(.system(size: 16)).foregroundStyle(model.installed ? Palette.ink : Palette.ink3)
+                .font(.system(size: 16)).foregroundStyle(installed ? Palette.ink : Palette.ink3)
                 .frame(width: 40, height: 40)
                 .background(Palette.surface, in: Circle())
                 .overlay(Circle().strokeBorder(Palette.hairline))
@@ -111,22 +103,81 @@ private struct ModelRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Tag(text: model.languages, symbol: "globe")
-                    if model.installed {
-                        Tag(text: size, symbol: "internaldrive")
+                    if installed {
+                        Tag(text: installer.files[model]?.size ?? "", symbol: "internaldrive")
                         Tag(text: "Installed", symbol: "checkmark", tint: Palette.positive)
                     } else {
-                        Tag(text: "Not installed", symbol: "arrow.down", tint: Palette.attention)
+                        Tag(text: "\(download) download", symbol: "arrow.down")
                     }
                 }
                 .padding(.top, 2)
+                if case .failed(let message) = phase {
+                    Text(message).font(Typo.callout).foregroundStyle(Palette.attention)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
             }
-            Spacer()
+            Spacer(minLength: Space.x4)
+            actions.frame(minHeight: 40)
         }
         .padding(Space.x5)
+        .hovering($hover)
+        .animation(Motion.smooth, value: phase)
+        .confirmationDialog(linked ? "Remove \(model.title)?" : "Delete \(model.title)?", isPresented: $confirming) {
+            Button(linked ? "Remove" : "Delete", role: .destructive, action: delete)
+        } message: {
+            Text(confirmText)
+        }
     }
 
-    private var size: String {
-        let bytes = (try? model.url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    @ViewBuilder private var actions: some View {
+        switch phase {
+        case .downloading(let fraction):
+            HStack(spacing: Space.x3) {
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text("Downloading · \(Int(fraction * 100))%").font(Typo.caption).foregroundStyle(Palette.ink2)
+                        .monospacedDigit().contentTransition(.numericText(value: fraction))
+                    ProgressLine(value: fraction).frame(width: 140)
+                }
+                IconButton(symbol: "xmark", help: "Cancel") { installer.cancel(model) }
+            }
+            .transition(.opacity)
+        case .converting:
+            HStack(spacing: Space.x2) {
+                StatusDot(color: Palette.ink2, breathing: true)
+                Text("Converting").font(Typo.caption).foregroundStyle(Palette.ink2)
+            }
+            .transition(.opacity)
+        case .failed, nil:
+            if installed {
+                Button(linked ? "Remove" : "Delete") { confirming = true }
+                    .button(.danger, small: true)
+                    .opacity(hover ? 1 : 0)
+            } else {
+                Button(phase.isFailure ? "Try again" : "Download") { installer.install(model) }
+                    .button(.secondary, small: true)
+                    .disabled(!installer.scanned)
+            }
+        }
     }
+
+    private var confirmText: String {
+        let again = linked ? "The file it points to stays where it is." : "It can be downloaded again."
+        guard !users.isEmpty else { return again }
+        return "\(users.joined(separator: ", ")) \(users.count == 1 ? "uses" : "use") it. \(again)"
+    }
+
+    private func delete() {
+        do {
+            try installer.delete(model)
+        } catch {
+            toaster.show("Couldn’t delete \(model.short)", symbol: "exclamationmark.triangle")
+        }
+    }
+
+    private var download: String { ByteCountFormatter.string(fromByteCount: model.source.size, countStyle: .file) }
+}
+
+private extension Optional where Wrapped == Installer.Phase {
+    var isFailure: Bool { if case .failed = self { true } else { false } }
 }

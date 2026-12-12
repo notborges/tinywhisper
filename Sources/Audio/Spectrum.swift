@@ -20,27 +20,31 @@ final class Spectrum {
     static func voiced(_ frame: [Float]) -> Bool { (frame.max() ?? 0) > 0.12 }
 
     private var pending: [Float] = []
+    private var x = [Float](repeating: 0, count: frame)
+    private var real = [Float](repeating: 0, count: frame / 2)
+    private var imag = [Float](repeating: 0, count: frame / 2)
+    private var power = [Float](repeating: 0, count: frame / 2)
     private var noise: Float?
     private var peak: Float = -50
 
     deinit { vDSP_destroy_fftsetup(setup) }
 
-    func add(_ samples: [Float]) -> [[Float]] {
-        pending += samples
+    func add(_ samples: UnsafeBufferPointer<Float>) -> [[Float]] {
+        if samples.count == Self.frame, pending.isEmpty { return [scale(decibels(samples))] }
+        pending.append(contentsOf: samples)
         var out: [[Float]] = []
         while pending.count >= Self.frame {
-            out.append(scale(decibels(Array(pending.prefix(Self.frame)))))
+            let db = pending.withUnsafeBufferPointer { decibels(UnsafeBufferPointer(rebasing: $0.prefix(Self.frame))) }
+            out.append(scale(db))
             pending.removeFirst(Self.frame)
         }
         return out
     }
 
     /// The level of each band in dB, tilted up 4 dB a band so the quieter high end of a voice still shows.
-    func decibels(_ frame: [Float]) -> [Float] {
+    private func decibels(_ frame: UnsafeBufferPointer<Float>) -> [Float] {
         let n = Self.frame
-        let x = vDSP.multiply(frame, window)
-        var real = [Float](repeating: 0, count: n / 2), imag = [Float](repeating: 0, count: n / 2)
-        var power = [Float](repeating: 0, count: n / 2)
+        vDSP_vmul(frame.baseAddress!, 1, window, 1, &x, 1, vDSP_Length(n))
         real.withUnsafeMutableBufferPointer { r in
             imag.withUnsafeMutableBufferPointer { i in
                 var split = DSPSplitComplex(realp: r.baseAddress!, imagp: i.baseAddress!)
