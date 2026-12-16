@@ -96,13 +96,17 @@ struct HomeView: View {
         let words = page.totals.dictated
         let minutes = page.totals.seconds / 60
         let wpm = minutes > 0 ? Double(words) / minutes : 0
-        let saved = max(0, Double(words) / 40 - minutes)
+        let typingWPM = 80
+        let saved = max(0, Double(words) / Double(typingWPM) - minutes)
         let apps = page.totals.apps
         return HStack(alignment: .top, spacing: Space.x4) {
             Stat(value: wpm, label: "words a minute") { $0 > 0 ? "\(Int($0))" : "–" }
             Stat(value: Double(words), label: "words dictated")
             Stat(value: Double(apps), label: "apps")
-            Stat(value: saved, label: "estimated time saved") { $0 >= 60 ? String(format: "%.1f h", $0 / 60) : "\(Int($0)) min" }
+            Stat(value: saved, label: "saved at \(typingWPM) WPM") {
+                $0 >= 60 ? String(format: "%.1f h", $0 / 60) : "\(Int($0)) min"
+            }
+            .help("Estimated typing time at \(typingWPM) words per minute minus total recording time.")
         }
         .padding(.vertical, Space.x6)
         .padding(.horizontal, Space.x6)
