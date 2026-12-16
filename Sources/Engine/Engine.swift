@@ -63,19 +63,21 @@ final class Engine {
     }
 
     /// The mode's rewrite of a transcript, or the transcript itself when the mode doesn't rewrite or rewriting fails.
-    func rewrite(_ text: String, mode: Mode, threads: Int) -> Rewrite {
+    func rewrite(_ text: String, mode: Mode, threads: Int, previous: String? = nil) -> Rewrite {
         guard mode.cleanup, !text.isEmpty else { return Rewrite(text: text) }
         do {
-            return Rewrite(text: try clean(text, style: mode.style, lists: mode.lists, threads: threads))
+            return Rewrite(text: try clean(text, style: mode.style, lists: mode.lists, threads: threads, previous: previous))
         } catch {
             return Rewrite(text: text, failure: "Rewriting failed, so the text is as transcribed. \(error.localizedDescription)")
         }
     }
 
-    private func clean(_ text: String, style: CleanupStyle, lists: Bool, threads: Int) throws -> String {
+    private func clean(_ text: String, style: CleanupStyle, lists: Bool, threads: Int, previous: String?) throws -> String {
         let control = try prepareCleanup(style: style, lists: lists, threads: threads)
         var out = [CChar](repeating: 0, count: max(4096, text.utf8.count * 4))
-        guard fstt_llm_clean(llm, text, control, &out, out.count) >= 0 else {
+        if previous != nil { fstt_llm_set_draft(llm, 16) }
+        defer { if previous != nil { fstt_llm_set_draft(llm, 8) } }
+        guard fstt_llm_clean_with_draft(llm, text, control, previous, &out, out.count) >= 0 else {
             throw EngineError.failed("The cleanup model failed.")
         }
         return String(cString: out)

@@ -9,7 +9,7 @@
 #                  The Models page can also download and delete models.
 APP      := build/Tinywhisper.app
 FSTT     := https://github.com/notborges/fstt.git
-FSTT_REV := 7dc3ea0cbb6b73a8dd7eb857e668bc405967ede2a6db5d90771f4445a423ec3c
+FSTT_REV := d84dfbadbadfa6fb402361fd7eeaa2aa9729a4f435ebf2a692a1f897dbf2b758
 MODELS   ?= cohere-nano s1-mini
 DEST     := $(HOME)/Library/Application Support/Tinywhisper/Models
 # The first Apple Development identity, else ad hoc. A stable identity keeps the microphone and Accessibility

@@ -147,7 +147,19 @@ final class Dictation {
             if s.hasSpeech, s.live ? now >= s.nextPreview || paused : paused || s.pendingSeconds >= 10 {
                 s.stt?.threads = s.threads
                 try stream.feed(s.take().samples)
-                let text = try paused ? stream.transcribe() : stream.preview()
+                let text: String
+                if paused {
+                    text = try stream.transcribe()
+                } else {
+                    // Keep a nearly finished draft. Only interrupt if release needs newer speech.
+                    let start = CACurrentMediaTime()
+                    let cutoff = start + 0.75 * s.lastPreviewDuration
+                    guard let preview = try stream.preview(cancelIf: {
+                        s.isClosed && s.hasSpeech && CACurrentMediaTime() < cutoff
+                    }) else { return }
+                    s.lastPreviewDuration = CACurrentMediaTime() - start
+                    text = preview
+                }
                 let changed = s.preview != text
                 s.preview = text
                 s.nextPreview = CACurrentMediaTime() + max(0.5, 6 * (CACurrentMediaTime() - now))
@@ -162,7 +174,7 @@ final class Dictation {
             return
         }
         if paused, !s.isClosed, s.mode.cleanup, let text = s.preview, s.rewritten?.raw != text {
-            s.rewritten = (text, engine.rewrite(text, mode: s.mode, threads: Self.aheadThreads(s)))
+            s.rewritten = (text, engine.rewrite(text, mode: s.mode, threads: Self.aheadThreads(s), previous: s.cleanupDraft))
         }
     }
 
@@ -209,7 +221,7 @@ final class Dictation {
                     if let ahead = s.rewritten, ahead.raw == raw {
                         result = ahead.result
                     } else {
-                        result = engine.rewrite(raw, mode: s.mode, threads: s.config.cleanupThreads)
+                        result = engine.rewrite(raw, mode: s.mode, threads: s.config.cleanupThreads, previous: s.cleanupDraft)
                     }
                 } catch {
                     failure = error.localizedDescription
@@ -269,6 +281,11 @@ private final class Session {
     var preview: String?
     /// The rewrite of a preview, kept for the release when the text is still the same.
     var rewritten: (raw: String, result: Rewrite)?
+    var cleanupDraft: String? {
+        guard let result = rewritten?.result, result.failure == nil else { return nil }
+        return result.text
+    }
+    var lastPreviewDuration: CFTimeInterval = 0
     var nextPreview: CFTimeInterval = 0
 
     private let lock = NSLock()
