@@ -20,6 +20,12 @@ struct Mode: Codable, Identifiable, Hashable {
     var cleanup = false
     var style = CleanupStyle.semiFormal
     var lists = false
+    var email = false
+
+    var cleanupControl: String {
+        "[Styling: \(style.rawValue)] [Structure: \(lists ? "lists" : "prose")] [Context: \(email ? "email" : "general")]"
+    }
+
     var liveText = true
     var apps: [String] = []
 
@@ -109,6 +115,7 @@ struct Config: Codable {
     var replacements: [Replacement] = []
     var trigger = TriggerKey.fn
     var toggle: Shortcut? = .optionSpace
+    var pasteLast: Shortcut?
     var recorder = RecorderStyle.text
     var recorderPosition = RecorderPosition.top
     var sounds = true
@@ -142,6 +149,7 @@ struct Config: Codable {
         replacements = try c.decodeIfPresent([Replacement].self, forKey: .replacements) ?? d.replacements
         trigger = (try? c.decodeIfPresent(TriggerKey.self, forKey: .trigger)) ?? d.trigger
         toggle = try c.decodeIfPresent(Shortcut.self, forKey: .toggle)
+        pasteLast = try c.decodeIfPresent(Shortcut.self, forKey: .pasteLast)
         recorder = (try? c.decodeIfPresent(RecorderStyle.self, forKey: .recorder)) ?? d.recorder
         recorderPosition = (try? c.decodeIfPresent(RecorderPosition.self, forKey: .recorderPosition)) ?? d.recorderPosition
         sounds = try c.decodeIfPresent(Bool.self, forKey: .sounds) ?? d.sounds
@@ -173,6 +181,7 @@ extension Mode {
         m.cleanup = try c.decodeIfPresent(Bool.self, forKey: .cleanup) ?? m.cleanup
         m.style = (try? c.decodeIfPresent(CleanupStyle.self, forKey: .style)) ?? m.style
         m.lists = try c.decodeIfPresent(Bool.self, forKey: .lists) ?? m.lists
+        m.email = try c.decodeIfPresent(Bool.self, forKey: .email) ?? false
         m.liveText = try c.decodeIfPresent(Bool.self, forKey: .liveText) ?? m.liveText
         m.apps = try c.decodeIfPresent([String].self, forKey: .apps) ?? m.apps
         self = m

@@ -3,6 +3,7 @@ import AppKit
 /// The menu bar icon and its menu, built only when opened.
 final class StatusMenu: NSObject, NSMenuDelegate {
     var onToggle: () -> Void = {}
+    var onPasteLast: () -> Void = {}
     var onOpen: (Page) -> Void = { _ in }
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -66,6 +67,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             start.keyEquivalentModifierMask = t.modifierFlags
         }
         menu.addItem(start)
+        let paste = NSMenuItem(title: "Paste Last Dictation", action: state == .idle ? #selector(pasteLast) : nil, keyEquivalent: "")
+        paste.target = self
+        if let shortcut = config.pasteLast, let key = shortcut.menuKey {
+            paste.keyEquivalent = key
+            paste.keyEquivalentModifierMask = shortcut.modifierFlags
+        }
+        menu.addItem(paste)
         menu.addItem(.separator())
         menu.addItem(microphoneItem(config))
         menu.addItem(modeItem(config))
@@ -79,6 +87,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Tinywhisper", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
+
+    @objc private func pasteLast() { onPasteLast() }
 
     /// The microphone in use, with the kind of device as its icon, and the choices in a submenu.
     private func microphoneItem(_ config: Config) -> NSMenuItem {

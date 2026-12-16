@@ -18,8 +18,46 @@ final class RecorderPanel {
     private var bottom: BottomRecorder?
     private var top: NotchRecorder?
     private var current: RecorderSurface?
+    private var recovery: NSPanel?
+
+    func showRecovery(_ shortcut: Shortcut?) {
+        guard let screen = pointerScreen() else { return }
+        recovery?.close()
+        let panel = overlayPanel(level: .statusBar)
+        panel.ignoresMouseEvents = true
+        let message = shortcut.map { "Click a text field and press \($0.text) to paste." }
+            ?? "Click a text field, then choose Paste Last Dictation from the Tinywhisper menu."
+        let label = NSTextField(labelWithString: message)
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.textColor = .white
+        label.sizeToFit()
+        let frame = screen.visibleFrame
+        let width = min(frame.width - 40, label.frame.width + 36)
+        label.maximumNumberOfLines = 0
+        label.preferredMaxLayoutWidth = width - 36
+        label.lineBreakMode = .byWordWrapping
+        label.alignment = .center
+        let height = label.fittingSize.height + 24
+        panel.setFrame(NSRect(x: frame.midX - width / 2, y: frame.minY + 36, width: width, height: height), display: false)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.9).cgColor
+        view.layer?.cornerRadius = 16
+        label.frame = view.bounds.insetBy(dx: 18, dy: 12)
+        view.addSubview(label)
+        panel.contentView = view
+        recovery = panel
+        panel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak panel] in
+            guard let self, let panel, self.recovery === panel else { return }
+            panel.close()
+            self.recovery = nil
+        }
+    }
 
     func show(style: RecorderStyle, position: RecorderPosition, live: Bool, handsFree: Bool) {
+        recovery?.close()
+        recovery = nil
         current?.hide()
         current = nil
         guard style != .hidden else { return }

@@ -23,6 +23,9 @@ struct SettingsView: View {
                 Row(icon: "command", title: "Start and stop", detail: "Records until pressed again.") {
                     ShortcutField(shortcut: $store.config.toggle)
                 }
+                Row(icon: "doc.on.clipboard", title: "Paste last dictation", detail: "Insert the latest saved dictation at the cursor.") {
+                    ShortcutField(shortcut: $store.config.pasteLast)
+                }
             }
             VStack(alignment: .leading, spacing: Space.x3) {
                 Eyebrow(text: "Recorder").padding(.leading, Space.x1)

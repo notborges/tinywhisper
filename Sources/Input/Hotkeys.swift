@@ -10,6 +10,7 @@ final class Hotkeys {
     var onTriggerUp: () -> Void = {}
     /// A key typed while the trigger is held, as in Fn+arrow: the press was a shortcut, not a dictation.
     var onKeyWhileHeld: () -> Void = {}
+    var onPasteLast: () -> Void = {}
     var onToggle: () -> Void = {}
     var onEscape: () -> Void = {}
 
@@ -25,7 +26,9 @@ final class Hotkeys {
     private var flagsTap: CFMachPort?
     private var keyTap: CFMachPort?
     private var triggerDown = false
-    private var hotKey: EventHotKeyRef?
+    enum Action: UInt32 { case toggle = 1, pasteLast }
+    private var hotKeys: [Action: EventHotKeyRef] = [:]
+    private(set) var shortcuts: [Action: Shortcut] = [:]
     private var hotKeyHandler: EventHandlerRef?
 
     static var trusted: Bool { AXIsProcessTrusted() }
@@ -126,36 +129,42 @@ final class Hotkeys {
         return Unmanaged.passUnretained(event)
     }
 
-    /// The registered toggle shortcut.
-    private(set) var toggle: Shortcut?
-
-    /// Registers the toggle shortcut in place of the previous one. Returns false, keeping the previous one, when
-    /// macOS refuses it.
-    @discardableResult
-    func setToggle(_ shortcut: Shortcut?) -> Bool {
-        guard shortcut != toggle else { return true }
+    /// Keep the previous binding if macOS refuses the replacement.
+    func register(_ shortcut: Shortcut?, for action: Action) -> Bool {
+        guard shortcut != shortcuts[action] else { return true }
         guard let shortcut else {
-            if let hotKey { UnregisterEventHotKey(hotKey) }
-            hotKey = nil
-            toggle = nil
+            if let old = hotKeys.removeValue(forKey: action) { UnregisterEventHotKey(old) }
+            shortcuts[action] = nil
             return true
         }
+        guard !shortcuts.values.contains(shortcut) else { return false }
         if hotKeyHandler == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            let status = InstallEventHandler(GetApplicationEventTarget(), { _, _, ctx in
+            let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, ctx in
+                var id = EventHotKeyID()
+                guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                        nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                      id.signature == 0x6664_7463, let action = Action(rawValue: id.id) else {
+                    return OSStatus(eventNotHandledErr)
+                }
                 let me = Unmanaged<Hotkeys>.fromOpaque(ctx!).takeUnretainedValue()
-                DispatchQueue.main.async { me.onToggle() }
+                DispatchQueue.main.async {
+                    switch action {
+                    case .toggle: me.onToggle()
+                    case .pasteLast: me.onPasteLast()
+                    }
+                }
                 return noErr
             }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
             guard status == noErr else { return false }
         }
         var registered: EventHotKeyRef?
-        guard RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x6664_7463, id: 1),
+        guard RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x6664_7463, id: action.rawValue),
                                   GetApplicationEventTarget(), 0, &registered) == noErr
         else { return false }
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        hotKey = registered
-        toggle = shortcut
+        if let old = hotKeys[action] { UnregisterEventHotKey(old) }
+        hotKeys[action] = registered
+        shortcuts[action] = shortcut
         return true
     }
 }

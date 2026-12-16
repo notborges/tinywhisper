@@ -202,6 +202,13 @@ final class History: @unchecked Sendable {
         return result
     }
 
+    /// Skip file imports and read the complete text, even when the preview was truncated.
+    func lastDictation() async throws -> String? {
+        let (snapshot, _) = try await snapshot()
+        guard let record = snapshot.records.last(where: { $0.seconds != nil }) else { return nil }
+        return read(record.id)?.text
+    }
+
     func entry(for item: Item) async -> Entry? { read(item.id) }
 
     private func read(_ id: String) -> Entry? {

@@ -69,8 +69,12 @@ use one thread per performance core, up to eight.
 ## Features
 
 - **Modes.** Each mode picks a model, a language, clean or verbatim text, live text, and optional rewriting with
-  S1-mini. A mode can be tied to apps, so Mail and a code editor can behave differently.
+  S1-mini. Turn on Format as email in a mode to separate greetings, body text and sign-offs.
+  A mode can be tied to apps, so Mail and a code editor can behave differently.
 - **Vocabulary.** Names and terms the model should prefer, and replacements applied to every transcript.
+- **Paste Last Dictation.** If the cursor was in the wrong place, focus the right field and choose Paste Last
+  Dictation from the menu bar. Assign a shortcut in Settings under Keys. File imports are skipped.
+  A brief hint appears when macOS reports a missing focus or a non-text control.
 - **History.** Browse 20 transcripts at a time or search across every page. Home shows the latest four entries.
   Opening the window after an upgrade or clearing the cache rebuilds counts in the background. The cache stores
   entry IDs, dates, word counts, durations and app identifiers. Text and audio stay in the original history folders.

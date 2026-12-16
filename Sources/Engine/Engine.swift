@@ -66,14 +66,14 @@ final class Engine {
     func rewrite(_ text: String, mode: Mode, threads: Int, previous: String? = nil) -> Rewrite {
         guard mode.cleanup, !text.isEmpty else { return Rewrite(text: text) }
         do {
-            return Rewrite(text: try clean(text, style: mode.style, lists: mode.lists, threads: threads, previous: previous))
+            return Rewrite(text: try clean(text, mode: mode, threads: threads, previous: previous))
         } catch {
             return Rewrite(text: text, failure: "Rewriting failed, so the text is as transcribed. \(error.localizedDescription)")
         }
     }
 
-    private func clean(_ text: String, style: CleanupStyle, lists: Bool, threads: Int, previous: String?) throws -> String {
-        let control = try prepareCleanup(style: style, lists: lists, threads: threads)
+    private func clean(_ text: String, mode: Mode, threads: Int, previous: String?) throws -> String {
+        let control = try prepareCleanup(mode: mode, threads: threads)
         var out = [CChar](repeating: 0, count: max(4096, text.utf8.count * 4))
         if previous != nil { fstt_llm_set_draft(llm, 16) }
         defer { if previous != nil { fstt_llm_set_draft(llm, 8) } }
@@ -86,10 +86,10 @@ final class Engine {
     /// Loads the cleanup model and computes its prompt for this style, so a cleanup soon after only processes the
     /// transcript. A dictation calls it as it starts. Returns the control line.
     @discardableResult
-    func prepareCleanup(style: CleanupStyle, lists: Bool, threads: Int) throws -> String {
+    func prepareCleanup(mode: Mode, threads: Int) throws -> String {
         dispatchPrecondition(condition: .onQueue(queue))
         holdHandles()
-        let control = "[Styling: \(style.rawValue)] [Structure: \(lists ? "lists" : "prose")] [Context: general]"
+        let control = mode.cleanupControl
         if llm == nil {
             guard ModelFile.cleanup.installed else { throw EngineError.missing(.cleanup) }
             var err = [CChar](repeating: 0, count: 256)

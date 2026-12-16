@@ -109,7 +109,7 @@ final class Dictation {
                 s.stream = try stt.startStream(language: s.language, clean: !mode.verbatim)
                 s.stream?.previewThreads = 1
                 if mode.cleanup {
-                    _ = try? engine.prepareCleanup(style: mode.style, lists: mode.lists, threads: Self.aheadThreads(s))
+                    _ = try? engine.prepareCleanup(mode: mode, threads: Self.aheadThreads(s))
                 }
             } catch {
                 let message = error.localizedDescription
@@ -208,6 +208,9 @@ final class Dictation {
         state = .transcribing
         if s.config.sounds { Sound.stop.play() }
         recorder.setProcessing()
+        let canPaste = s.config.paste && Hotkeys.trusted
+        let focus = canPaste ? target.map(Paster.checkFocus) : nil
+        let clipboard = canPaste && s.config.restoreClipboard ? Paster.prepare() : nil
         engine.queue.async { [weak self, engine] in
             var raw = "", result = Rewrite(text: "", failure: nil), failure = s.failure
             if let stream = s.stream, failure == nil {
@@ -232,7 +235,7 @@ final class Dictation {
             s.stt = nil
             engine.releaseLater()
             DispatchQueue.main.async {
-                self?.deliver(s, raw: raw, result: result, failure: failure, target: target)
+                self?.deliver(s, raw: raw, result: result, failure: failure, target: target, clipboard: clipboard, focus: focus)
             }
         }
     }
@@ -240,7 +243,8 @@ final class Dictation {
     /// Pastes into the app that was in front at the release. If another app came forward since, the text is only
     /// copied, so it never lands somewhere unexpected. A failed rewrite is reported once the paste has landed, since
     /// the report brings the window forward.
-    private func deliver(_ s: Session, raw: String, result: Rewrite, failure: String?, target: pid_t?) {
+    private func deliver(_ s: Session, raw: String, result: Rewrite, failure: String?, target: pid_t?,
+                         clipboard: Task<Paster.Snapshot?, Never>?, focus: Task<Paster.Focus, Never>?) {
         session = nil
         state = .idle
         recorder.hide()
@@ -252,7 +256,10 @@ final class Dictation {
         if !text.isEmpty {
             let config = store.config
             if config.paste && Hotkeys.trusted && NSWorkspace.shared.frontmostApplication?.processIdentifier == target {
-                Paster.paste(text, restore: config.restoreClipboard)
+                Paster.paste(text, restore: config.restoreClipboard, prepared: clipboard, focus: focus) { [weak self] in
+                    guard let self, self.state == .idle else { return }
+                    self.recorder.showRecovery(config.pasteLast)
+                }
             } else {
                 Paster.copy(text)
             }

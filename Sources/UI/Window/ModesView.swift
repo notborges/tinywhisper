@@ -190,6 +190,10 @@ private struct ModeEditor: View {
                             Row(icon: "list.bullet", title: "Turn spoken lists into lists") {
                                 Switch(isOn: $mode.lists)
                             }
+                            Row(icon: "envelope", title: "Format as email",
+                                detail: "Separate the greeting, message and sign-off.") {
+                                Switch(isOn: $mode.email)
+                            }
                         }
                     }
                     Panel(title: "Apps", footer: "Dictating in these apps uses this mode, whichever mode is active.") {

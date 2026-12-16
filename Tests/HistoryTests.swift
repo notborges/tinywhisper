@@ -183,3 +183,17 @@ private final class Archive {
     #expect(after.items.map(\.id) == [added.id])
     #expect(after.totals.count == 1 && after.totals.words == 2)
 }
+
+@Test func pasteLastSkipsFilesAndUsesFullSavedText() async throws {
+    let archive = Archive()
+    let h = archive.history
+    #expect(try await h.lastDictation() == nil)
+    _ = archive.add(1, text: "earlier")
+    let latest = archive.add(2, text: String(repeating: "complete ", count: 300))
+    _ = archive.add(3, file: true)
+    #expect(try await h.lastDictation() == latest.text)
+    let page = try await h.page()
+    h.delete(page.items[1])
+    #expect(try await h.lastDictation() == "earlier")
+    #expect(try await h.page().totals.count == 2)
+}
